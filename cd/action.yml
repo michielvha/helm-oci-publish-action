@@ -1,0 +1,95 @@
+name: Helm CD
+description: Publish and sign the exact Helm archive checked by CI
+author: VH & Co
+branding:
+  icon: anchor
+  color: blue
+
+inputs:
+  bundle:
+    description: Workspace-relative directory containing the checked Helm archive
+    required: true
+  expected-sha256:
+    description: Exact SHA-256 from the Helm CI job
+    required: true
+  registry:
+    description: OCI host and namespace without oci://. Defaults to ghcr.io/<owner>/charts.
+    required: false
+    default: ''
+  registry-username:
+    description: Registry login name. Defaults to the GitHub actor.
+    required: false
+    default: ''
+  registry-token:
+    description: Registry credential for a custom host
+    required: false
+    default: ''
+  github-token:
+    description: GitHub token for GHCR and the GitHub Release
+    required: false
+    default: ${{ github.token }}
+  github-provenance:
+    description: Record GitHub build provenance for the OCI digest and archive
+    required: false
+    default: 'false'
+
+outputs:
+  ref:
+    description: Immutable reference of the verified OCI chart
+    value: ${{ steps.publish.outputs.ref }}
+  digest:
+    description: OCI manifest digest
+    value: ${{ steps.publish.outputs.digest }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache: false
+    - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      with:
+        version: v4.3.3
+    - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
+      with:
+        version: 1.5.0
+    - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      with:
+        cosign-release: v2.6.3
+    - name: Build Helm CD runner
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: go build -mod=readonly -buildvcs=false -o "$RUNNER_TEMP/helm-cd" ./cmd/helm-cd
+    - name: Verify the archive and publish
+      id: publish
+      shell: bash
+      env:
+        BUNDLE: ${{ inputs.bundle }}
+        EXPECTED_SHA256: ${{ inputs.expected-sha256 }}
+        REGISTRY: ${{ inputs.registry }}
+        REGISTRY_USERNAME: ${{ inputs.registry-username }}
+        REGISTRY_TOKEN: ${{ inputs.registry-token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        GITHUB_PROVENANCE: ${{ inputs.github-provenance }}
+        SIGNING_WORKFLOW_REF: ${{ job.workflow_ref || github.workflow_ref }}
+      run: '"$RUNNER_TEMP/helm-cd"'
+    - name: Attest the OCI manifest digest
+      if: inputs.github-provenance == 'true'
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-name: ${{ steps.publish.outputs.repository }}
+        subject-digest: ${{ steps.publish.outputs.digest }}
+        github-token: ${{ inputs.github-token }}
+    - name: Attest the downloadable chart archive
+      if: inputs.github-provenance == 'true'
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-path: ${{ steps.publish.outputs.archive }}
+        github-token: ${{ inputs.github-token }}
+    - name: Create the GitHub Release
+      uses: vhco-pro/gh-release-action@7d87a95717a08e5ada8b7291ab06813cd36427ef # v0.2.0
+      with:
+        tag: ${{ github.ref_name }}
+        files: ${{ steps.publish.outputs.files }}
+        token: ${{ inputs.github-token }}
