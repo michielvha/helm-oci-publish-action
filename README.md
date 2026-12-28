@@ -1,5 +1,8 @@
 ![Header](img/header.png)
 
+> [!IMPORTANT]
+> This action is superseded by the [shared Helm release workflow](https://github.com/vhco-pro/helm-release-workflow), which uses [Helm CI](https://github.com/vhco-pro/helm-ci-action) and [Helm CD](https://github.com/vhco-pro/helm-cd-action). Existing tags and releases remain available for pinned callers.
+
 A GitHub Action that automatically updates Helm chart versions, packages charts, and publishes them to OCI registries.
 
 ## Features
