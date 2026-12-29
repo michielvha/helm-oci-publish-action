@@ -10,6 +10,7 @@ A GitHub Action that automatically updates Helm chart versions, packages charts,
 ![features](img/features.png)
 
 ## Usage
+For a tagged release that already runs Helm CI, use the [Helm CD entry point](cd/README.md) to publish the checked archive. The root action remains the chart versioning and publishing entry point.
 
 > [!TIP]
 > Check out the [examples/workflows/](examples/workflows/) directory for usage examples.

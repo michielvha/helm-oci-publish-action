@@ -1,0 +1,36 @@
+name: Test Helm CD
+
+on:
+  pull_request:
+    paths:
+      - cd/**
+      - .github/workflows/test-cd.yml
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  registry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: ci
+        uses: vhco-pro/helm-ci-action@2a62cc2fe6a68b94761bd34d60f7d2dfffa391eb # review branch
+        with:
+          chart-path: examples/test-chart
+          chart-version: 1.2.3
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
+        with:
+          version: 1.5.0
+      - name: Test release guards and the loopback registry
+        working-directory: cd
+        env:
+          HELM_TEST_OCI: '1'
+          HELM_TEST_ARCHIVE: ${{ steps.ci.outputs.archive }}
+          HELM_TEST_SHA256: ${{ steps.ci.outputs.sha256 }}
+        run: go test -mod=readonly -count=1 -v ./...
